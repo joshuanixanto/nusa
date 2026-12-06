@@ -366,7 +366,7 @@ async function removeGallery(index) {
 }
 
 /* Kalender: strip 7 hari kayak versi Mac. Isinya event dari kalender Windows (akun di Settings › Accounts /
-   app Calendar bawaan), ditambah tugas Nusa yang jatuh tempo di hari itu dan sholat berikutnya kalau hari ini. */
+   app Calendar bawaan), ditambah tugas Nusa yang jatuh tempo di hari itu. */
 const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 
 async function loadCalendar() {
@@ -993,7 +993,7 @@ function live() {
   }
 }
 
-/** Notch kosong: gantian cuaca, jam, sholat berikutnya tiap 5 detik. */
+/** Notch kosong: gantian cuaca dan jam tiap 5 detik. */
 let idleStep = -1;
 function idleHTML() {
   const items = [...(S.weather ? ['wx'] : []), 'clock'];
@@ -1085,7 +1085,8 @@ function dragOn(el, onMove, onEnd) {
 
 let gallerySwipeStart = null;
 document.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('[data-gallery-swipe]') && e.button === 0) gallerySwipeStart = { x: e.clientX, y: e.clientY };
+  const frame = e.target.closest('[data-gallery-swipe]');
+  if (frame && e.button === 0) { gallerySwipeStart = { x: e.clientX, y: e.clientY }; try { frame.setPointerCapture(e.pointerId); } catch {} }
 });
 document.addEventListener('pointerup', (e) => {
   if (!gallerySwipeStart || !e.target.closest('[data-gallery-swipe]')) { gallerySwipeStart = null; return; }
