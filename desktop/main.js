@@ -1,7 +1,8 @@
 // Nusa untuk Windows & Linux: jendela transparan di tengah atas layar, isinya notch HTML.
-const { app, BrowserWindow, screen, ipcMain, clipboard, Tray, Menu, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, clipboard, Tray, Menu, nativeImage, shell, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 const media = require('./media');
 const audio = require('./audio');
@@ -121,6 +122,51 @@ function create() {
 }
 
 ipcMain.on('rect', (_e, r) => { rect = r; });
+
+/* Gallery: foto disimpan di userData/gallery, tidak di localStorage atau folder proyek. */
+const galleryDirectory = () => path.join(app.getPath('userData'), 'gallery');
+const validGalleryName = (name) => typeof name === 'string' && /^picture-[0-9]+-[a-f0-9]+\\.jpg$/i.test(name);
+ipcMain.handle('gallery-choose', async () => {
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Upload a picture',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] }],
+  });
+  if (picked.canceled || !picked.filePaths.length) return [];
+  fs.mkdirSync(galleryDirectory(), { recursive: true });
+  const saved = [];
+  for (const source of picked.filePaths.slice(0, 20)) {
+    try {
+      const image = nativeImage.createFromPath(source);
+      if (image.isEmpty()) continue;
+      const size = image.getSize();
+      const scale = Math.min(1, 1600 / Math.max(1, size.width), 1200 / Math.max(1, size.height));
+      const normalized = scale < 1 ? image.resize({ width: Math.round(size.width * scale), height: Math.round(size.height * scale) }) : image;
+      const name = `picture-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.jpg`;
+      fs.writeFileSync(path.join(galleryDirectory(), name), normalized.toJPEG(84));
+      saved.push(name);
+    } catch {}
+  }
+  return saved;
+});
+ipcMain.handle('gallery-read', async (_e, names) => {
+  const result = {};
+  if (!Array.isArray(names)) return result;
+  for (const name of names.slice(0, 20)) {
+    if (!validGalleryName(name)) continue;
+    try {
+      const file = path.join(galleryDirectory(), name);
+      if (fs.existsSync(file)) result[name] = 'data:image/jpeg;base64,' + fs.readFileSync(file).toString('base64');
+    } catch {}
+  }
+  return result;
+});
+ipcMain.handle('gallery-remove', async (_e, name) => {
+  if (!validGalleryName(name)) return false;
+  try { fs.rmSync(path.join(galleryDirectory(), name), { force: true }); return true; } catch { return false; }
+});
+
+
 
 // Server Senandung (tab Music): lewat proses utama biar nggak keblok CORS di halaman file://
 ipcMain.handle('senandung', (_e, method, route, body) => new Promise((resolve) => {
