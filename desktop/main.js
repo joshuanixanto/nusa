@@ -125,7 +125,7 @@ ipcMain.on('rect', (_e, r) => { rect = r; });
 
 /* Gallery: foto disimpan di userData/gallery, tidak di localStorage atau folder proyek. */
 const galleryDirectory = () => path.join(app.getPath('userData'), 'gallery');
-const validGalleryName = (name) => typeof name === 'string' && /^picture-[0-9]+-[a-f0-9]+\\.jpg$/i.test(name);
+const validGalleryName = (name) => typeof name === 'string' && /^picture-[0-9]+-[a-f0-9]+\.jpg$/i.test(name);
 ipcMain.handle('gallery-choose', async () => {
   const picked = await dialog.showOpenDialog(win, {
     title: 'Upload a picture',
