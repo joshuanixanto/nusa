@@ -82,7 +82,7 @@ function presentation() {
   return 'idle';
 }
 
-const panelHeight = () => ({ home: 340, bible: 400, music: 330, tasks: 330 }[S.tab] || 190);
+const panelHeight = () => ({ bible: 400, music: 330, tasks: 330 }[S.tab] || 190);
 
 function size(p = presentation()) {
   const sz = baseSize(p);
@@ -310,7 +310,7 @@ function homeHTML() {
         <div class="ctl"><button data-act="mprev" title="Previous">${IC.prev}</button><button class="main" data-act="mtoggle" title="Play/Pause">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="Next">${IC.next}</button></div>
         ${m.duration && !m.noTimeline ? `<div class="bar ${seekable(m) ? 'seek' : ''}" data-live="mbar"></div>` : ''}</div></div><div class="homelyr" data-live="homeLyric"></div>`
     : `<div class="note">${IC.music}<span>Nothing playing</span></div>`;
-  return `<div class="col" style="width:250px;justify-content:center">${music}</div><div class="vline"></div>
+  return `<div class="col" style="width:250px;justify-content:flex-start">${music}</div><div class="vline"></div>
     <div class="col" style="flex:1">${calendarHTML()}</div><div class="vline"></div>
     <div class="col wxcol" style="width:168px;justify-content:flex-start">
       ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : S.galleryOpen ? galleryHTML() : `<div class="col" data-live="wxCard"></div>`}
