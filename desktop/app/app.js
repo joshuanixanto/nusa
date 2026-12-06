@@ -1089,7 +1089,7 @@ function dragOn(el, onMove, onEnd) {
 let gallerySwipeStart = null;
 document.addEventListener('pointerdown', (e) => {
   const frame = e.target.closest('[data-gallery-swipe]');
-  if (frame && e.button === 0) { gallerySwipeStart = { x: e.clientX, y: e.clientY }; try { frame.setPointerCapture(e.pointerId); } catch {} }
+  if (frame && e.button === 0) gallerySwipeStart = { x: e.clientX, y: e.clientY };
 });
 document.addEventListener('pointerup', (e) => {
   if (!gallerySwipeStart || !e.target.closest('[data-gallery-swipe]')) { gallerySwipeStart = null; return; }
