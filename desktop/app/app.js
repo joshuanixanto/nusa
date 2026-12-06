@@ -348,7 +348,10 @@ async function loadGallery() {
 async function uploadGallery() {
   const added = await nusa.galleryChoose().catch(() => []);
   if (!added?.length) return;
-  S.gallery = [...S.gallery, ...added].filter((name, i, all) => all.indexOf(name) === i).slice(-20);
+  const combined = [...S.gallery, ...added].filter((name, i, all) => all.indexOf(name) === i);
+  S.gallery = combined.slice(-20);
+  const discarded = combined.filter((name) => !S.gallery.includes(name));
+  await Promise.all(discarded.map((name) => nusa.galleryRemove(name)));
   S.galleryIndex = Math.max(0, S.gallery.length - 1);
   LS.set('gallery', S.gallery);
   await loadGallery();
