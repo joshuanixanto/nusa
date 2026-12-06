@@ -55,8 +55,8 @@ const S = {
   media: null, tint: null, weather: null, battery: null,
   timer: null, focus: null, clips: [], tasks: LS.get('tasks', []),
   place: startPlace(), autoPlace: AUTO_PLACE, locating: false, sound: LS.get('sound', 'adzan'), soon: LS.get('soon', true),
-  q: { book: null, surah: LS.get('qSurah', 1), mark: LS.get('qMark', null), english: LS.get('qEnglish', false), font: LS.get('qFont', 'Scheherazade New') },
-  reciting: null, music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
+  bible: { translations: [], books: [], chapterData: null, translation: LS.get('bibleTranslation', 'BSB'), book: LS.get('bibleBook', 'GEN'), chapter: LS.get('bibleChapter', 1), mark: LS.get('bibleMark', null), fontSize: LS.get('bibleFontSize', 15), loading: false, error: null },
+  music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
   menu: null, taskText: '', taskPick: null,
   // Samain versi Mac: volume sistem, Rak (Tray), kalender hari, cermin kamera, geser posisi lagu
   audio: null, shelf: LS.get('shelf', []), files: {}, dropping: false, calSel: null, mirror: null, scrub: null,
@@ -80,7 +80,7 @@ function presentation() {
   return 'idle';
 }
 
-const panelHeight = () => ({ prayer: 204, quran: 400, music: 330, tasks: 330 }[S.tab] || 190);
+const panelHeight = () => ({ prayer: 204, bible: 400, music: 330, tasks: 330 }[S.tab] || 190);
 
 function size(p = presentation()) {
   const sz = baseSize(p);
@@ -188,7 +188,7 @@ function afterBuild(p) {
   const v = $('#mirror');
   if (v && S.mirror?.stream && v.srcObject !== S.mirror.stream) v.srcObject = S.mirror.stream;
   if (p !== 'expanded') return;
-  if (S.tab === 'quran') scrollQuran(false);
+  if (S.tab === 'bible') { if (S.bible.chapterData) scrollBible(false); else if (!S.bible.loading && !S.bible.error) loadBible(); }
   if (S.tab === 'home' && Date.now() - S.cal.at > 60000) loadCalendar();
   if (S.tab === 'music') { musicPoll(); lyrPaint(false); $('#musicQ')?.focus(); }
   if (S.tab === 'tasks') $('#taskIn')?.focus();
@@ -267,7 +267,7 @@ function showFlash(f, seconds) {
 
 /* ---------- panel ---------- */
 
-const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['prayer', 'Prayer', 'moon'], ['quran', 'Quran', 'book']];
+const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['prayer', 'Prayer', 'moon'], ['bible', 'Bible', 'book']];
 
 function panelHTML() {
   const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${label}">${IC[ic]}${S.tab === k ? `<span>${label}</span>` : ''}</button>`).join('');
@@ -284,7 +284,7 @@ function panelHTML() {
   return `<div class="top">${tabs}<span class="sp"></span>${vol}${timer}<span class="sep"></span>${wx}${batt}
       <button class="ibtn ${S.pinned ? 'on' : ''}" data-act="pin" title="${S.pinned ? 'Unpin panel' : 'Keep panel open'}">${S.pinned ? IC.lock : IC.unlock}</button>
       <button class="ibtn" data-act="gear" title="Settings">${IC.gear}</button></div>
-    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, prayer: prayerHTML, quran: quranHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
+    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, prayer: prayerHTML, bible: bibleHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
     ${S.menu ? menuHTML() : ''}`;
 }
 
@@ -557,7 +557,7 @@ function prayerHTML() {
       <div class="track" data-live="prTrack"></div>
       <div class="chips"><button class="chip" data-act="cityMenu" title="${S.autoPlace ? 'Current location' : 'Chosen city'}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? 'Locating…' : esc(S.place.name)} · ${S.place.zone}</button>
         <span class="chip">${qiblaArrow()} Qibla ${Math.round(Prayer.qibla(S.place).deg)}° ${Prayer.qibla(S.place).point}</span>
-        <button class="chip" data-act="tab" data-tab="quran">${IC.book} Quran</button><span class="sp"></span>
+        <button class="chip" data-act="tab" data-tab="bible">${IC.book} Bible</button><span class="sp"></span>
         <button class="chip" data-act="soundMenu">${IC.speaker} ${{ adzan: 'Adzan', tone: 'Tone', silent: 'Silent' }[S.sound]} ${IC.chevron}</button></div>
     </div>`;
 }
@@ -654,67 +654,88 @@ function chime(freqs) {
   } catch {}
 }
 
-/* ---------- Quran ---------- */
+/* ---------- Bible ---------- */
 
-const QFONTS = ['Scheherazade New', 'Amiri Quran'];
-const RECITERS = [['ar.alafasy', 'Mishary Alafasy'], ['ar.husary', 'Mahmoud Al-Husary'], ['ar.minshawi', 'Al-Minshawi'], ['ar.mahermuaiqly', 'Maher Al-Muaiqly']];
-
-async function loadQuran() {
-  if (S.q.book) return;
-  S.q.book = JSON.parse(await nusa.asset('quran.json'));
-  if (S.expanded && S.tab === 'quran') render(true);
+async function loadBible(force = false) {
+  const b = S.bible;
+  if (b.loading || (b.error && !force)) return;
+  b.loading = true;
+  b.error = null;
+  try {
+    if (!b.translations.length) {
+      b.translations = await Bible.translations();
+      if (!b.translations.length) throw new Error('No supported public-domain Bible translations were found.');
+    }
+    if (!b.translations.some((t) => t.id === b.translation)) {
+      const preferred = b.translations.find((t) => /indonesian/i.test(t.languageName || ''));
+      b.translation = (preferred || b.translations.find((t) => t.id === 'BSB') || b.translations[0]).id;
+      LS.set('bibleTranslation', b.translation);
+    }
+    if (!b.books.length || b.booksTranslation !== b.translation) {
+      b.books = await Bible.books(b.translation);
+      b.booksTranslation = b.translation;
+    }
+    if (!b.books.some((book) => book.id === b.book)) {
+      b.book = b.books[0]?.id || 'GEN';
+      b.chapter = 1;
+    }
+    const selectedBook = b.books.find((book) => book.id === b.book);
+    b.chapter = Math.min(Math.max(1, Number(b.chapter) || 1), selectedBook?.numberOfChapters || 1);
+    b.chapterData = await Bible.chapter(b.translation, b.book, b.chapter);
+    b.loading = false;
+    b.error = null;
+    if (S.expanded && S.tab === 'bible') { render(true); scrollBible(false); }
+  } catch (error) {
+    b.loading = false;
+    b.error = error?.message || 'Unable to load Bible content.';
+    if (S.expanded && S.tab === 'bible') render(true);
+  }
 }
 
-function quranHTML() {
-  const b = S.q.book;
-  if (!b) { loadQuran(); return `<div class="note"><span>Loading Quran…</span></div>`; }
-  const s = b.surahs[S.q.surah - 1];
-  const mark = S.q.mark;
-  const markS = mark && b.surahs[mark.s - 1];
-  const tr = S.q.english ? 2 : 1;
-  return `<div class="col" style="flex:1;gap:8px;--qfont:'${S.q.font}'">
-    <div class="chips"><button class="surah" data-act="surahMenu"><em>${s.n}</em>${esc(s.tr)} ${IC.chevron}</button>
-      <span style="color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.en)} · ${s.v.length} verses · ${s.t === 'Meccan' ? 'Makkah' : 'Madinah'}</span><span class="sp"></span>
-      ${markS ? `<button class="chip" data-act="goMark">${IC.bookmark} ${esc(markS.tr)} ${mark.a}</button>` : ''}
-      <span style="font-family:var(--qfont);font-size:22px;white-space:nowrap">${esc(s.ar)}</span>
-      <button class="cbtn mint" data-act="recite" title="Listen">${S.reciting && !$('#recite').paused ? IC.pause : IC.play}</button>
-      ${S.reciting ? `<button class="cbtn" data-act="reciteStop" title="Stop">${IC.stop}</button>` : ''}
-      <button class="cbtn" data-act="qMenu" title="Font & reciter" style="font-weight:700;font-size:12px">Aa</button>
-      <button class="chip ${S.q.english ? '' : 'on'}" data-act="qLang" data-en="0">ID</button><button class="chip ${S.q.english ? 'on' : ''}" data-act="qLang" data-en="1">EN</button>
-      <button class="cbtn" data-act="surahGo" data-d="-1" ${s.n === 1 ? 'disabled style="opacity:.3"' : ''}>${IC.left}</button><button class="cbtn" data-act="surahGo" data-d="1" ${s.n === 114 ? 'disabled style="opacity:.3"' : ''}>${IC.right}</button></div>
-    <div class="scroll" id="qScroll">${s.n !== 1 && s.n !== 9 ? `<div class="bism" id="ayah-0">${esc(b.bismillah)}</div>` : ''}
-      ${s.v.map((v, i) => {
-        const n = i + 1, marked = mark && mark.s === s.n && mark.a === n, live = S.reciting && S.reciting.s === s.n && S.reciting.a === n;
-        return `<div class="ayah ${marked ? 'mark' : ''} ${live ? 'live' : ''}" id="ayah-${n}" data-act="mark" data-a="${n}" title="Click to mark as last read">
-          <div class="num"><span>${marked ? IC.bookmark : n}</span><button data-act="reciteFrom" data-a="${n}" title="Listen from this verse">${live ? IC.wave : IC.play}</button></div>
-          <div style="flex:1"><div class="ar">${esc(v[0])}</div><div class="tr">${esc(v[tr])}</div></div></div>`;
-      }).join('')}</div></div>`;
+function bibleHTML() {
+  const b = S.bible;
+  const book = b.books.find((item) => item.id === b.book);
+  const markBook = b.mark && b.books.find((item) => item.id === b.mark.book);
+  if (!b.chapterData) {
+    if (b.error) return '<div class="note"><span>' + esc(b.error) + '</span><button class="chip" data-act="bibleRetry">Retry</button></div>';
+    return '<div class="note"><span>Loading Bible…</span></div>';
+  }
+  const content = b.chapterData.chapter?.content || [];
+  const verseCount = content.filter((entry) => entry?.type === 'verse').length;
+  const translationName = b.translations.find((item) => item.id === b.translation)?.shortName || b.translation;
+  const markLabel = markBook ? (markBook.commonName || markBook.name) + ' ' + b.mark.chapter + ':' + b.mark.verse : '';
+  const rows = content.map((entry) => {
+    if (entry?.type === 'heading') {
+      const heading = (entry.content || []).map((part) => typeof part === 'string' ? part : part?.text || '').join('');
+      return heading ? '<div class="bible-heading">' + esc(heading) + '</div>' : '';
+    }
+    if (entry?.type === 'line_break') return '<div class="bible-break"></div>';
+    if (entry?.type !== 'verse') return '';
+    const number = entry.number;
+    const marked = b.mark && b.mark.translation === b.translation && b.mark.book === b.book && b.mark.chapter === b.chapter && b.mark.verse === number;
+    const verseText = Bible.text(entry.content || []);
+    return '<div class="ayah ' + (marked ? 'mark' : '') + '" id="bible-verse-' + number + '" data-act="bibleMark" data-v="' + number + '" title="Click to save this verse as your last read">' +
+      '<div class="num"><span>' + (marked ? IC.bookmark : number) + '</span></div>' +
+      '<div class="bible-verse-text" style="font-size:' + (Number(b.fontSize) || 15) + 'px">' + esc(verseText) + '</div></div>';
+  }).join('');
+  return '<div class="col" style="flex:1;gap:8px"><div class="chips">' +
+    '<button class="surah" data-act="bibleBookMenu"><em>' + esc(book?.shortName || book?.id || '—') + '</em>' + esc(book?.commonName || book?.name || 'Choose book') + ' ' + IC.chevron + '</button>' +
+    '<button class="chip" data-act="bibleChapterMenu">Chapter ' + b.chapter + ' ' + IC.chevron + '</button><span class="sp"></span>' +
+    (markLabel ? '<button class="chip" data-act="bibleGoMark" title="Go to last read verse">' + IC.bookmark + ' ' + esc(markLabel) + '</button>' : '') +
+    '<button class="chip" data-act="bibleTranslationMenu" title="Choose Bible translation">' + esc(translationName) + ' ' + IC.chevron + '</button>' +
+    '<button class="cbtn" data-act="bibleFontMenu" title="Text size" style="font-weight:700;font-size:12px">Aa</button>' +
+    '<button class="cbtn" data-act="bibleChapterGo" data-d="-1" ' + (b.chapter <= 1 ? 'disabled style="opacity:.3"' : '') + '>' + IC.left + '</button>' +
+    '<button class="cbtn" data-act="bibleChapterGo" data-d="1" ' + (b.chapter >= (book?.numberOfChapters || 1) ? 'disabled style="opacity:.3"' : '') + '>' + IC.right + '</button></div>' +
+    '<div class="bible-meta">' + esc(book?.name || '') + ' ' + b.chapter + ' · ' + verseCount + ' verses · ' + esc(translationName) + '</div>' +
+    '<div class="scroll" id="bibleScroll">' + (rows || '<div class="note">No verses were returned for this chapter.</div>') + '</div></div>';
 }
 
-function scrollQuran(smooth, ayah) {
-  const target = ayah ?? (S.q.mark && S.q.mark.s === S.q.surah ? S.q.mark.a : 0);
-  const el = $(`#ayah-${target}`) || $('#ayah-1');
+function scrollBible(smooth, verse) {
+  const mark = S.bible.mark;
+  const target = verse ?? (mark && mark.translation === S.bible.translation && mark.book === S.bible.book && mark.chapter === S.bible.chapter ? mark.verse : 0);
+  const el = target ? document.getElementById('bible-verse-' + target) : $('#bibleScroll');
   if (el) el.scrollIntoView({ block: target ? 'center' : 'start', behavior: smooth ? 'smooth' : 'auto' });
 }
-
-function globalAyah(s, a) { return S.q.book.surahs.slice(0, s - 1).reduce((n, x) => n + x.v.length, 0) + a; }
-
-function recite(s, a) {
-  if (S.media?.playing) nusa.media('pause');
-  S.reciting = { s, a };
-  const audio = $('#recite');
-  audio.src = `https://cdn.islamic.network/quran/audio/128/${LS.get('reciter', 'ar.alafasy')}/${globalAyah(s, a)}.mp3`;
-  audio.play().catch(() => {});
-  if (S.expanded && S.tab === 'quran') { render(true); scrollQuran(true, a); }
-}
-
-$('#recite').addEventListener('ended', () => {
-  const r = S.reciting;
-  if (!r) return;
-  const count = S.q.book.surahs[r.s - 1].v.length;
-  if (r.a >= count) { S.reciting = null; return S.expanded && render(true); }
-  recite(r.s, r.a + 1);
-});
 
 /* ---------- Clips ---------- */
 
@@ -780,9 +801,10 @@ function menuHTML() {
     + `<div class="h">Cities</div>` + Prayer.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
   if (m.type === 'sound') body = [['adzan', 'Adzan'], ['tone', 'Tone'], ['silent', 'Silent']].map(([k, l]) => item(l, 'sound', { s: k }, S.sound === k)).join('')
     + `<div class="h"></div>` + item('Remind me 10 minutes before', 'soonToggle', {}, S.soon) + item('Stop sound', 'soundStop', {}, false);
-  if (m.type === 'surah') body = S.q.book.surahs.map((s) => item(`${s.n}. ${s.tr} · ${s.en}`, 'surah', { n: s.n }, s.n === S.q.surah)).join('');
-  if (m.type === 'q') body = `<div class="h">Arabic font</div>` + QFONTS.map((f) => item(f, 'qFont', { f }, S.q.font === f)).join('')
-    + `<div class="h">Reciter</div>` + RECITERS.map(([id, n]) => item(n, 'reciter', { r: id }, LS.get('reciter', 'ar.alafasy') === id)).join('');
+  if (m.type === 'bibleBook') body = S.bible.books.map((book) => item(book.commonName || book.name, 'bibleBook', { id: book.id }, book.id === S.bible.book)).join('');
+  if (m.type === 'bibleChapter') { const book = S.bible.books.find((x) => x.id === S.bible.book); body = Array.from({ length: book?.numberOfChapters || 1 }, (_, i) => item('Chapter ' + (i + 1), 'bibleChapter', { n: i + 1 }, i + 1 === S.bible.chapter)).join(''); }
+  if (m.type === 'bibleTranslation') body = S.bible.translations.map((t) => item((t.shortName || t.id) + ' · ' + t.name, 'bibleTranslation', { id: t.id }, t.id === S.bible.translation)).join('');
+  if (m.type === 'bibleFont') body = [['14','Small'],['15','Default'],['17','Large'],['19','Extra large']].map(([size, label]) => item(label, 'bibleFont', { size }, Number(size) === Number(S.bible.fontSize))).join('');
   if (m.type === 'lyrics') body = `<div class="h">Show lyrics in the notch</div>` + LYR_MODES.map(([k, l]) => item(l, 'lyrMode', { m: k }, k === S.lyrMode)).join('');
   if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(t.name, 'theme', { id: t.id }, t.id === S.theme)).join('');
   if (m.type === 'gear') body = item(`Theme · ${themeById(S.theme).name}`, 'themeMenu', {}, false)
@@ -1290,21 +1312,18 @@ document.addEventListener('click', (e) => {
     sound: () => { S.sound = d.s; LS.set('sound', d.s); S.menu = null; render(true); playPrayerSound(); setTimeout(stopPrayerSound, 4000); },
     soonToggle: () => { S.soon = !S.soon; LS.set('soon', S.soon); S.menu = null; render(true); },
     soundStop: () => { stopPrayerSound(); S.menu = null; render(true); },
-    surahMenu: () => openMenu('surah', el), qMenu: () => openMenu('q', el),
-    surah: () => { S.q.surah = +d.n; LS.set('qSurah', S.q.surah); S.menu = null; render(true); scrollQuran(false, 0); },
-    surahGo: () => { S.q.surah = Math.min(114, Math.max(1, S.q.surah + +d.d)); LS.set('qSurah', S.q.surah); render(true); scrollQuran(false, 0); },
-    qLang: () => { S.q.english = d.en === '1'; LS.set('qEnglish', S.q.english); const top = $('#qScroll')?.scrollTop; render(true); if ($('#qScroll')) $('#qScroll').scrollTop = top; },
-    qFont: () => { S.q.font = d.f; LS.set('qFont', d.f); S.menu = null; render(true); },
-    reciter: () => { LS.set('reciter', d.r); S.menu = null; if (S.reciting) recite(S.reciting.s, S.reciting.a); else render(true); },
-    mark: () => { S.q.mark = { s: S.q.surah, a: +d.a }; LS.set('qMark', S.q.mark); const top = $('#qScroll').scrollTop; render(true); $('#qScroll').scrollTop = top; },
-    goMark: () => { S.q.surah = S.q.mark.s; LS.set('qSurah', S.q.surah); render(true); scrollQuran(true, S.q.mark.a); },
-    recite: () => {
-      const a = $('#recite');
-      if (S.reciting) { a.paused ? a.play() : a.pause(); return render(true); }
-      recite(S.q.surah, S.q.mark && S.q.mark.s === S.q.surah ? S.q.mark.a : 1);
-    },
-    reciteFrom: () => { e.stopPropagation(); recite(S.q.surah, +d.a); },
-    reciteStop: () => { $('#recite').pause(); S.reciting = null; render(true); },
+    bibleBookMenu: () => openMenu('bibleBook', el),
+    bibleChapterMenu: () => openMenu('bibleChapter', el),
+    bibleTranslationMenu: () => openMenu('bibleTranslation', el),
+    bibleFontMenu: () => openMenu('bibleFont', el),
+    bibleRetry: () => loadBible(true),
+    bibleBook: () => { S.bible.book = d.id; S.bible.chapter = 1; S.bible.chapterData = null; S.bible.error = null; LS.set('bibleBook', d.id); LS.set('bibleChapter', 1); S.menu = null; render(true); loadBible(true); },
+    bibleChapter: () => { S.bible.chapter = +d.n; S.bible.chapterData = null; S.bible.error = null; LS.set('bibleChapter', S.bible.chapter); S.menu = null; render(true); loadBible(true); },
+    bibleTranslation: () => { S.bible.translation = d.id; S.bible.books = []; S.bible.chapterData = null; S.bible.error = null; LS.set('bibleTranslation', d.id); S.menu = null; render(true); loadBible(true); },
+    bibleChapterGo: () => { const book = S.bible.books.find((x) => x.id === S.bible.book); const next = S.bible.chapter + +d.d; if (next < 1 || next > (book?.numberOfChapters || 1)) return; S.bible.chapter = next; S.bible.chapterData = null; S.bible.error = null; LS.set('bibleChapter', next); render(true); loadBible(true); },
+    bibleFont: () => { S.bible.fontSize = +d.size; LS.set('bibleFontSize', S.bible.fontSize); S.menu = null; const top = $('#bibleScroll')?.scrollTop || 0; render(true); if ($('#bibleScroll')) $('#bibleScroll').scrollTop = top; },
+    bibleMark: () => { S.bible.mark = { translation: S.bible.translation, book: S.bible.book, chapter: S.bible.chapter, verse: +d.v }; LS.set('bibleMark', S.bible.mark); const top = $('#bibleScroll')?.scrollTop || 0; render(true); if ($('#bibleScroll')) $('#bibleScroll').scrollTop = top; },
+    bibleGoMark: () => { const mark = S.bible.mark; if (!mark) return; S.bible.translation = mark.translation || S.bible.translation; S.bible.book = mark.book; S.bible.chapter = mark.chapter; S.bible.chapterData = null; S.bible.error = null; S.menu = null; render(true); loadBible(true).then(() => scrollBible(true, mark.verse)); },
     copy: () => { nusa.copy(S.clips[+d.i]); S.copied = +d.i; render(true); setTimeout(() => { S.copied = null; render(true); }, 1200); },
   };
   A[d.act]?.();
@@ -1348,4 +1367,4 @@ render(true);
 nusa.lyrics(S.lyrMode !== 'off');
 
 // Pengait buat tes otomatis (dipakai mode potret pas development)
-window.__nusa = { S, render, showFlash, startFocus, startTimer, recite, loadQuran, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };
+window.__nusa = { S, render, showFlash, startFocus, startTimer, loadBible, applyTheme, BUILTIN_THEMES, lyrTick, lyricLine };
