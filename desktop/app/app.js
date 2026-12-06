@@ -61,7 +61,7 @@ const S = {
   menu: null, taskText: '', taskPick: null,
   // Samain versi Mac: volume sistem, Rak (Tray), kalender hari, cermin kamera, geser posisi lagu
   audio: null, shelf: LS.get('shelf', []), files: {}, dropping: false, calSel: null, mirror: null, scrub: null,
-  gallery: LS.get('gallery', []).slice(0, 20), galleryImages: {}, galleryIndex: 0,
+  gallery: LS.get('gallery', []).slice(0, 20), galleryImages: {}, galleryIndex: 0, galleryOpen: false,
   cal: { status: 'loading', events: [], at: 0 },
   theme: LS.get('theme', 'classic'),
   // Lirik: hasil terakhir dari proses utama, kapan tampil (always/hover/click/off), dan geseran waktu per app (detik)
@@ -313,9 +313,9 @@ function homeHTML() {
   return `<div class="col" style="width:250px;justify-content:center">${music}</div><div class="vline"></div>
     <div class="col" style="flex:1">${calendarHTML()}</div><div class="vline"></div>
     <div class="col wxcol" style="width:168px;justify-content:center">
-      ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : `<div class="col" data-live="wxCard"></div>`}
+      ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : S.galleryOpen ? galleryHTML() : `<div class="col" data-live="wxCard"></div>`}
       <button class="mirror-btn ${S.mirror?.stream ? 'on' : ''}" data-act="mirror" title="${S.mirror?.stream ? 'Close mirror' : S.mirror?.denied ? 'Camera blocked — allow it in Windows Settings › Privacy › Camera' : 'Mirror (camera)'}">${S.mirror?.stream ? IC.x : S.mirror?.denied ? IC.videoOff : IC.video}</button>
-      ${galleryHTML()}
+      <button class="gallery-toggle ${S.galleryOpen ? 'on' : ''}" data-act="galleryToggle" title="${S.galleryOpen ? 'Close gallery' : 'Open gallery'}" aria-label="Toggle gallery"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
     </div>`;
 }
 
@@ -328,7 +328,7 @@ function galleryHTML() {
   const src = name && S.galleryImages[name];
   const picture = src
     ? `<img class="gallery-photo" src="${src}" alt="Gallery picture">`
-    : `<div class="gallery-empty">put a picture here, a reminder, or maybe someone you love</div>`;
+: `<div class="gallery-empty">put a picture here or two. maybe a reminder, or a picture of someone you want to remember.</div>`;
   return `<div class="gallery">
     <div class="gallery-head"><span>Gallery</span><small>${count ? index + 1 + ' / ' + count : '—'}</small></div>
     <div class="gallery-frame" data-gallery-swipe>
@@ -1274,7 +1274,8 @@ document.addEventListener('click', (e) => {
     muteToggle: () => { if (S.audio) { nusa.mute(!S.audio.muted); S.audio = { ...S.audio, muted: !S.audio.muted }; render(true); } },
     calDay: () => { S.calSel = +d.t; render(true); },
     calSettings: () => nusa.calendarSettings(),
-    mirror: () => toggleMirror(),
+    mirror: () => { S.galleryOpen = false; toggleMirror(); },
+    galleryToggle: () => { if (S.mirror?.stream) stopMirror(); S.galleryOpen = !S.galleryOpen; render(true); },
     fileOpen: () => nusa.fileOpen(S.shelf[+d.i]),
     fileRemove: () => { e.stopPropagation(); removeFromShelf(S.shelf[+d.i]); },
     fileShow: () => nusa.fileShow(S.shelf[S.shelf.length - 1]),
