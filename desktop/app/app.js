@@ -43,23 +43,25 @@ function applyTheme() {
   appliedVars = [];
   for (const [k, v] of Object.entries(t.colors || {})) { root.setProperty('--' + k, v); appliedVars.push('--' + k); }
 }
-// Lokasi: default ikut lokasi user (LS city = 'auto'); hasil deteksi terakhir disimpen biar pas nyala langsung kepake
-const AUTO_PLACE = LS.get('city', 'auto') === 'auto';
-const startPlace = () => {
-  if (!AUTO_PLACE) return Prayer.city(LS.get('city'));
-  const last = LS.get('autoPlace', null);
-  return last ? Prayer.place(last) : Prayer.city('Jakarta');
+// Lokasi hanya dipakai untuk cuaca; fitur Prayer dan seluruh alarmnya sudah dihapus.
+const AUTO_PLACE = true;
+const makePlace = ({ name = 'Jakarta', lat = -6.2088, lon = 106.8456, tz = 'Asia/Jakarta' } = {}) => {
+  let zone = tz;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { zone = 'Asia/Jakarta'; }
+  return { name: String(name || 'Current location'), lat: +lat, lon: +lon, tz: zone };
 };
+const startPlace = () => makePlace(LS.get('autoPlace', null) || {});
 const S = {
-  hover: false, expanded: false, pinned: false, tab: LS.get('tab', 'home'), flash: null,
+  hover: false, expanded: false, pinned: false, tab: LS.get('tab', 'home') === 'prayer' ? 'home' : LS.get('tab', 'home'), flash: null,
   media: null, tint: null, weather: null, battery: null,
   timer: null, focus: null, clips: [], tasks: LS.get('tasks', []),
-  place: startPlace(), autoPlace: AUTO_PLACE, locating: false, sound: LS.get('sound', 'adzan'), soon: LS.get('soon', true),
+  place: startPlace(), autoPlace: AUTO_PLACE, locating: false,
   bible: { translations: [], books: [], chapterData: null, translation: LS.get('bibleTranslation', 'BSB'), book: LS.get('bibleBook', 'GEN'), chapter: LS.get('bibleChapter', 1), mark: LS.get('bibleMark', null), fontSize: LS.get('bibleFontSize', 15), loading: false, error: null },
   music: { queue: [], idx: -1, playing: false, online: false, query: '', results: [], searching: false },
   menu: null, taskText: '', taskPick: null,
   // Samain versi Mac: volume sistem, Rak (Tray), kalender hari, cermin kamera, geser posisi lagu
   audio: null, shelf: LS.get('shelf', []), files: {}, dropping: false, calSel: null, mirror: null, scrub: null,
+  gallery: LS.get('gallery', []).slice(0, 20), galleryImages: {}, galleryIndex: 0,
   cal: { status: 'loading', events: [], at: 0 },
   theme: LS.get('theme', 'classic'),
   // Lirik: hasil terakhir dari proses utama, kapan tampil (always/hover/click/off), dan geseran waktu per app (detik)
@@ -80,7 +82,7 @@ function presentation() {
   return 'idle';
 }
 
-const panelHeight = () => ({ prayer: 204, bible: 400, music: 330, tasks: 330 }[S.tab] || 190);
+const panelHeight = () => ({ home: 340, bible: 400, music: 330, tasks: 330 }[S.tab] || 190);
 
 function size(p = presentation()) {
   const sz = baseSize(p);
@@ -103,7 +105,7 @@ function baseSize(p) {
     case 'flash': {
       const k = S.flash.kind;
       if (SMALL_FLASH.includes(k)) return { w: 232, h: 24, r: 9, s: 7 };
-      const w = { track: 318, prayer: 318, task: 340, rain: 318, focusEnd: 360, charging: 300, device: 330 }[k] || 300;
+      const w = { track: 318, task: 340, rain: 318, focusEnd: 360, charging: 300, device: 330 }[k] || 300;
       return { w, h: k === 'charging' ? 58 : 60, r: 20, s: 10 };
     }
     default: {
@@ -210,8 +212,6 @@ function flashHTML(f) {
     case 'track':
       return `${S.media?.art ? `<img class="badge" src="${esc(S.media.art)}" style="border-radius:9px;object-fit:cover" alt="">` : `<span class="badge">${IC.music}</span>`}
         <span class="txt"><b>${esc(S.media?.title)}</b><small>${esc(S.media?.artist)}</small></span><span class="eq on" style="--tint:${S.tint || '#fff'}"><i></i><i></i><i></i><i></i></span>`;
-    case 'prayer':
-      return `<span class="badge">${IC.moon}</span><span class="txt"><b>${f.soon ? `${esc(f.name)} in 10 minutes` : `It’s time for ${esc(f.name)}`}</b><small>${f.soon ? 'Get ready' : 'Click to dismiss'}</small></span><span class="mono" style="font-size:16px;font-weight:600">${f.time}</span>`;
     case 'task':
       return `<span class="badge" style="color:var(--mint)">${IC.bell}</span><span class="txt"><b>${esc(f.title)}</b><small>Reminder · ${esc(f.time)}</small></span>
         <button class="cbtn" data-act="taskSnooze" data-id="${f.id}" title="Snooze 10 minutes">${IC.clock}</button><button class="cbtn mint" data-act="taskDone" data-id="${f.id}" title="Mark as done">${IC.check}</button>`;
@@ -267,7 +267,7 @@ function showFlash(f, seconds) {
 
 /* ---------- panel ---------- */
 
-const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['prayer', 'Prayer', 'moon'], ['bible', 'Bible', 'book']];
+const TABS = [['home', 'Home', 'home'], ['music', 'Music', 'music'], ['tasks', 'Tasks', 'tasks'], ['tray', 'Tray', 'tray'], ['clips', 'Clips', 'clips'], ['bible', 'Bible', 'book']];
 
 function panelHTML() {
   const tabs = TABS.map(([k, label, ic]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}" title="${label}">${IC[ic]}${S.tab === k ? `<span>${label}</span>` : ''}</button>`).join('');
@@ -284,7 +284,7 @@ function panelHTML() {
   return `<div class="top">${tabs}<span class="sp"></span>${vol}${timer}<span class="sep"></span>${wx}${batt}
       <button class="ibtn ${S.pinned ? 'on' : ''}" data-act="pin" title="${S.pinned ? 'Unpin panel' : 'Keep panel open'}">${S.pinned ? IC.lock : IC.unlock}</button>
       <button class="ibtn" data-act="gear" title="Settings">${IC.gear}</button></div>
-    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, prayer: prayerHTML, bible: bibleHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
+    <div class="body">${({ home: homeHTML, music: musicHTML, tasks: tasksHTML, tray: trayHTML, bible: bibleHTML, clips: clipsHTML }[S.tab] || homeHTML)()}</div>
     ${S.menu ? menuHTML() : ''}`;
 }
 
@@ -315,7 +315,54 @@ function homeHTML() {
     <div class="col wxcol" style="width:168px;justify-content:center">
       ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : `<div class="col" data-live="wxCard"></div>`}
       <button class="mirror-btn ${S.mirror?.stream ? 'on' : ''}" data-act="mirror" title="${S.mirror?.stream ? 'Close mirror' : S.mirror?.denied ? 'Camera blocked — allow it in Windows Settings › Privacy › Camera' : 'Mirror (camera)'}">${S.mirror?.stream ? IC.x : S.mirror?.denied ? IC.videoOff : IC.video}</button>
+      ${galleryHTML()}
     </div>`;
+}
+
+
+/* ---------- Gallery: gambar disimpan di folder userData, bukan di localStorage ---------- */
+function galleryHTML() {
+  const count = S.gallery.length;
+  const index = Math.min(S.galleryIndex, Math.max(0, count - 1));
+  const name = S.gallery[index];
+  const src = name && S.galleryImages[name];
+  const picture = src
+    ? `<img class="gallery-photo" src="${src}" alt="Gallery picture">`
+    : `<div class="gallery-empty">put a picture here, a reminder, or maybe someone you love</div>`;
+  return `<div class="gallery">
+    <div class="gallery-head"><span>Gallery</span><small>${count ? index + 1 + ' / ' + count : '—'}</small></div>
+    <div class="gallery-frame" data-gallery-swipe>
+      ${picture}
+      ${count > 1 ? `<button class="gallery-arrow prev" data-act="galleryPrev" ${index === 0 ? 'disabled' : ''} title="Previous picture">${IC.left}</button><button class="gallery-arrow next" data-act="galleryNext" ${index >= count - 1 ? 'disabled' : ''} title="Next picture">${IC.right}</button>` : ''}
+      ${count ? `<button class="gallery-remove" data-act="galleryRemove" data-i="${index}" title="Remove picture">${IC.x}</button>` : ''}
+    </div>
+    ${count > 1 ? `<div class="gallery-dots">${S.gallery.map((_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+  </div>`;
+}
+async function loadGallery() {
+  if (!S.gallery.length) { S.galleryImages = {}; return; }
+  try { S.galleryImages = await nusa.galleryRead(S.gallery) || {}; }
+  catch { S.galleryImages = {}; }
+  if (S.expanded && S.tab === 'home') render(true);
+}
+async function uploadGallery() {
+  const added = await nusa.galleryChoose().catch(() => []);
+  if (!added?.length) return;
+  S.gallery = [...S.gallery, ...added].filter((name, i, all) => all.indexOf(name) === i).slice(-20);
+  S.galleryIndex = Math.max(0, S.gallery.length - 1);
+  LS.set('gallery', S.gallery);
+  await loadGallery();
+  if (S.expanded && S.tab === 'home') render(true);
+}
+async function removeGallery(index) {
+  const name = S.gallery[index];
+  if (!name) return;
+  await nusa.galleryRemove(name);
+  S.gallery = S.gallery.filter((_, i) => i !== index);
+  delete S.galleryImages[name];
+  S.galleryIndex = Math.max(0, Math.min(S.galleryIndex, S.gallery.length - 1));
+  LS.set('gallery', S.gallery);
+  render(true);
 }
 
 /* Kalender: strip 7 hari kayak versi Mac. Isinya event dari kalender Windows (akun di Settings › Accounts /
@@ -347,10 +394,6 @@ function agendaHTML() {
   const sel = S.calSel ? dayStart(S.calSel) : today;
   const end = +sel + 86400000;
   const rows = [];
-  if (+sel === +today) {
-    const n = Prayer.next(S.place, now);
-    if (n.date < end) rows.push({ color: 'var(--mint)', title: n.title, time: `${hhmm(n.date, S.place.tz)} · in ${mins(n.date - now)}`, at: +n.date });
-  }
   // Event kalender Windows yang nyentuh hari ini (acara seharian / lewat tengah malam ikut kehitung)
   for (const e of S.cal.events) {
     const until = e.start + Math.max(1, e.minutes) * 60000;
@@ -548,97 +591,26 @@ function checkTasks() {
   showFlash({ kind: 'task', id: t.id, title: t.title, time: dueText(new Date(t.due)) }, 30);
 }
 
-/* ---------- Prayer ---------- */
+/* ---------- lokasi untuk cuaca ---------- */
 
-function prayerHTML() {
-  return `<div class="col" style="width:262px;flex-direction:row;align-items:center;gap:16px" data-live="prTop"></div>
-    <div class="col" style="flex:1;margin-left:22px;gap:6px">
-      <div style="display:flex;justify-content:space-between;font-size:11px"><b>Today</b><span style="color:var(--dim)" class="mono" data-live="prMarks"></span></div>
-      <div class="track" data-live="prTrack"></div>
-      <div class="chips"><button class="chip" data-act="cityMenu" title="${S.autoPlace ? 'Current location' : 'Chosen city'}">${S.autoPlace ? `<span style="color:var(--mint);display:inline-flex">${IC.pin}</span>` : IC.pin} ${S.autoPlace && S.locating && !LS.get('autoPlace', null) ? 'Locating…' : esc(S.place.name)} · ${S.place.zone}</button>
-        <span class="chip">${qiblaArrow()} Qibla ${Math.round(Prayer.qibla(S.place).deg)}° ${Prayer.qibla(S.place).point}</span>
-        <button class="chip" data-act="tab" data-tab="bible">${IC.book} Bible</button><span class="sp"></span>
-        <button class="chip" data-act="soundMenu">${IC.speaker} ${{ adzan: 'Adzan', tone: 'Tone', silent: 'Silent' }[S.sound]} ${IC.chevron}</button></div>
-    </div>`;
-}
-
-const qiblaArrow = () => `<span style="display:inline-grid;rotate:${Prayer.qibla(S.place).deg}deg">${IC.north}</span>`;
-const mins = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; };
-
-function lastPrayer(now) {
-  const done = Prayer.times(S.place, now).filter((t) => t.prayer && t.date <= now);
-  if (done.length) return done[done.length - 1].date;
-  return Prayer.times(S.place, new Date(+now - 86400000)).find((t) => t.key === 'isya').date;
-}
-
-function prTopHTML() {
-  const now = new Date(), n = Prayer.next(S.place, now), prev = lastPrayer(now);
-  const frac = Math.max(0, Math.min(1, (now - prev) / (n.date - prev)));
-  const C = 2 * Math.PI * 38, left = (n.date - now) / 1000;
-  const hijri = new Intl.DateTimeFormat('en-US-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
-  return `<div class="pr-ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="38" stroke="rgba(255,255,255,.1)"/><circle cx="42" cy="42" r="38" stroke="var(--mint)" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - frac)}"/></svg>
-    <div><b>${clock(left)}</b><small>left</small></div></div>
-    <div class="col" style="gap:2px"><span class="label">Up next</span><span class="pr-next">${n.title}</span>
-    <span class="mono" style="color:var(--dim);font-size:12px">${hhmm(n.date, S.place.tz)} · in ${mins(n.date - now)}</span>
-    <span style="color:var(--faint);font-size:11px;margin-top:4px">${hijri.replace(/ AH$/, '')} AH</span></div>`;
-}
-
-function prTrackHTML() {
-  const now = new Date(), all = Prayer.times(S.place, now), five = all.filter((t) => t.prayer), n = Prayer.next(S.place, now);
-  const start = +all[0].date - 1800000, end = +five[4].date + 3600000;
-  const x = (d) => `calc(26px + (100% - 52px) * ${Math.max(0, Math.min(1, (d - start) / (end - start)))})`;
-  return `<div class="ln"><i style="width:calc((100%) * ${Math.max(0, Math.min(1, (now - start) / (end - start)))})"></i></div>
-    ${five.map((t, i) => {
-      const cls = +t.date === +n.date ? 'next' : t.date <= now ? 'past' : '';
-      return `<span class="dot ${cls}" style="left:${x(t.date)}"></span><span class="lbl ${cls}" style="left:${x(t.date)};top:${i % 2 ? 0 : 48}px">${t.title}<b>${hhmm(t.date, S.place.tz)}</b></span>`;
-    }).join('')}<span class="now" style="left:${x(now)}"></span>`;
-}
-
-let alarm = new Prayer.Alarm(S.place);
-alarm.check(new Date()); // yang udah lewat pas app baru nyala nggak dibunyiin
-
-/** Ganti tempat: jadwal sholat, kiblat & cuaca ikut. */
+/** Lokasi otomatis dipakai hanya untuk mengambil prakiraan cuaca. */
 function setPlace(p) {
   S.place = p;
-  alarm = new Prayer.Alarm(p);
-  alarm.check(new Date());
   loadWeather();
   render(true);
 }
-
-/** Mode Current location: tanya lokasi ke proses utama (Windows Location → cadangan IP). */
 async function locateUser() {
   if (!S.autoPlace || S.locating) return;
   S.locating = true;
   const r = await nusa.locate().catch(() => null);
   S.locating = false;
-  if (!S.autoPlace) return; // keburu pilih kota manual
-  if (!r) return render(true);
-  // Geser < ~3 km (WiFi kadang ngasih titik beda dikit) = masih di tempat yang sama: nama & jadwal nggak diganti-ganti
+  if (!S.autoPlace || !r) return;
   const last = LS.get('autoPlace', null);
   const near = last && last.tz === r.tz && Math.abs(last.lat - r.lat) < 0.03 && Math.abs(last.lon - r.lon) < 0.03;
   if (!near) LS.set('autoPlace', r);
-  const p = Prayer.place(near ? last : r);
+  const p = makePlace(near ? last : r);
   if (p.name !== S.place.name || p.lat !== S.place.lat || p.lon !== S.place.lon || p.tz !== S.place.tz) setPlace(p);
-  else render(true);
 }
-function checkPrayer() {
-  const e = alarm.check(new Date());
-  if (!e) return;
-  const time = hhmm(e.date, S.place.tz);
-  if (e.type === 'soon') { if (S.soon) showFlash({ kind: 'prayer', name: e.title, time, soon: true }, 6); return; }
-  if (S.sound !== 'silent' && S.media?.playing) nusa.media('pause');
-  playPrayerSound();
-  S.expanded = false;
-  showFlash({ kind: 'prayer', name: e.title, time, soon: false }, 45);
-}
-
-function playPrayerSound() {
-  stopPrayerSound();
-  if (S.sound === 'adzan') { const a = $('#adhan'); a.currentTime = 0; a.play().catch(() => {}); }
-  else if (S.sound === 'tone') chime([660, 990, 1320]);
-}
-const stopPrayerSound = () => { const a = $('#adhan'); a.pause(); };
 
 /** Bunyi pengingat kecil, dibikin langsung (nggak perlu file suara). */
 function chime(freqs) {
@@ -797,17 +769,14 @@ function menuHTML() {
   const m = S.menu;
   const item = (label, act, data, on) => `<button class="${on ? 'on' : ''}" data-act="${act}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${esc(label)}</button>`;
   let body = '';
-  if (m.type === 'city') body = item(S.autoPlace ? `Current location · ${S.locating ? 'locating…' : S.place.name}` : 'Current location', 'cityAuto', {}, S.autoPlace)
-    + `<div class="h">Cities</div>` + Prayer.CITIES.map((c) => item(`${c.name} · ${c.zone}`, 'city', { c: c.name }, !S.autoPlace && c.name === S.place.name)).join('');
-  if (m.type === 'sound') body = [['adzan', 'Adzan'], ['tone', 'Tone'], ['silent', 'Silent']].map(([k, l]) => item(l, 'sound', { s: k }, S.sound === k)).join('')
-    + `<div class="h"></div>` + item('Remind me 10 minutes before', 'soonToggle', {}, S.soon) + item('Stop sound', 'soundStop', {}, false);
-  if (m.type === 'bibleBook') body = S.bible.books.map((book) => item(book.commonName || book.name, 'bibleBook', { id: book.id }, book.id === S.bible.book)).join('');
+    if (m.type === 'bibleBook') body = S.bible.books.map((book) => item(book.commonName || book.name, 'bibleBook', { id: book.id }, book.id === S.bible.book)).join('');
   if (m.type === 'bibleChapter') { const book = S.bible.books.find((x) => x.id === S.bible.book); body = Array.from({ length: book?.numberOfChapters || 1 }, (_, i) => item('Chapter ' + (i + 1), 'bibleChapter', { n: i + 1 }, i + 1 === S.bible.chapter)).join(''); }
   if (m.type === 'bibleTranslation') body = S.bible.translations.map((t) => item((t.shortName || t.id) + ' · ' + t.name, 'bibleTranslation', { id: t.id }, t.id === S.bible.translation)).join('');
   if (m.type === 'bibleFont') body = [['14','Small'],['15','Default'],['17','Large'],['19','Extra large']].map(([size, label]) => item(label, 'bibleFont', { size }, Number(size) === Number(S.bible.fontSize))).join('');
   if (m.type === 'lyrics') body = `<div class="h">Show lyrics in the notch</div>` + LYR_MODES.map(([k, l]) => item(l, 'lyrMode', { m: k }, k === S.lyrMode)).join('');
   if (m.type === 'theme') body = BUILTIN_THEMES.map((t) => item(t.name, 'theme', { id: t.id }, t.id === S.theme)).join('');
-  if (m.type === 'gear') body = item(`Theme · ${themeById(S.theme).name}`, 'themeMenu', {}, false)
+  if (m.type === 'gear') body = item('Upload a picture', 'uploadPicture', {}, false)
+    + item(`Theme · ${themeById(S.theme).name}`, 'themeMenu', {}, false)
     + item(`Lyrics · ${LYR_MODES.find(([k]) => k === S.lyrMode)?.[1] || 'Off'}`, 'lyrMenu', {}, false) + `<div class="h"></div>` + item('Start at login', 'login', {}, m.login) + item('Quit Nusa', 'quit', {}, false);
   if (m.type === 'wx' && S.weather) body = `<div class="h">${esc(S.place.name)} · ${wxLabel(S.weather.code)} · feels ${Math.round(S.weather.feels)}°</div>`
     + S.weather.hours.filter((h) => h.time > Date.now() - 1800000).map((h) => `<button>${hhmm(new Date(h.time), S.place.tz)}  ${Math.round(h.temp)}°  rain ${h.rain}%</button>`).join('') + `<div class="h">Data: Open-Meteo</div>`;
@@ -1012,8 +981,7 @@ const LIVE = {
   volLevel: () => S.audio ? `<i style="width:${(S.audio.muted ? 0 : S.audio.vol) * 100}%"></i>` : '',
   volFlash: volFlashHTML, lyric: lyricHTML,
   homeLyric: () => { const l = lyrLines() && lyrIdx >= 0 ? lyricLine() : null; return l ? `<span data-i="${l.i}" dir="auto">${esc(l.text)}</span>` : ''; },
-  agenda: agendaHTML, wxCard: wxCardHTML, prTop: prTopHTML, prTrack: prTrackHTML,
-  prMarks: () => { const t = Prayer.times(S.place, new Date()); return `Imsak ${hhmm(t[0].date, S.place.tz)} · Sunrise ${hhmm(t[2].date, S.place.tz)}`; },
+  agenda: agendaHTML, wxCard: wxCardHTML,
 };
 
 const mediaPos = () => { const m = S.media; return (m?.position || 0) + (m?.playing ? (Date.now() - m.at) / 1000 : 0); };
@@ -1028,15 +996,14 @@ function live() {
 /** Notch kosong: gantian cuaca, jam, sholat berikutnya tiap 5 detik. */
 let idleStep = -1;
 function idleHTML() {
-  const items = [...(S.weather ? ['wx'] : []), 'clock', 'prayer'];
+  const items = [...(S.weather ? ['wx'] : []), 'clock'];
   const step = Math.floor(Date.now() / 5000);
   const k = items[step % items.length];
   const anim = step !== idleStep ? ' style="animation:morphIn .4s var(--soft) both;display:inline-flex;gap:5px;align-items:center"' : ' style="display:inline-flex;gap:5px;align-items:center"';
   idleStep = step;
   if (k === 'wx') return `<span${anim}>${IC[wxIcon(S.weather.code, S.weather.day)]}<span class="mono">${Math.round(S.weather.temp)}°</span></span>`;
   if (k === 'clock') return `<span${anim}><span style="color:var(--dim)">${IC.clock}</span><span class="mono">${hhmm(new Date())}</span></span>`;
-  const n = Prayer.next(S.place, new Date());
-  return `<span${anim}><span style="color:var(--mint)">${IC.moonStar}</span><span class="mono">${n.title} ${hhmm(n.date, S.place.tz)}</span></span>`;
+  return `<span${anim}><span style="color:var(--dim)">${IC.clock}</span><span class="mono">${hhmm(new Date())}</span></span>`;
 }
 
 /* ================= kejadian ================= */
@@ -1096,7 +1063,7 @@ nusa.on('audio', (a) => {
   S.audio = a;
   if (!a) return render(lastKey.startsWith('x:'));
   const changed = before && before.id === a.id && (Math.abs(before.vol - a.vol) > 0.004 || before.muted !== a.muted);
-  if (changed && !S.expanded && !['prayer', 'task', 'focusEnd', 'device'].includes(S.flash?.kind)) showFlash({ kind: 'volume', level: a.vol, muted: a.muted }, 1.6);
+  if (changed && !S.expanded && !['task', 'focusEnd', 'device'].includes(S.flash?.kind)) showFlash({ kind: 'volume', level: a.vol, muted: a.muted }, 1.6);
   if (S.expanded && (!before || before.muted !== a.muted || before.id !== a.id)) render(true);
   else live();
 });
@@ -1114,6 +1081,20 @@ function dragOn(el, onMove, onEnd) {
   const up = (e) => { try { el.releasePointerCapture(e.pointerId); } catch {} el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.classList.remove('drag'); onEnd?.(at(e)); };
   return (e) => { try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add('drag'); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); move(e); };
 }
+
+
+let gallerySwipeStart = null;
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('[data-gallery-swipe]') && e.button === 0) gallerySwipeStart = { x: e.clientX, y: e.clientY };
+});
+document.addEventListener('pointerup', (e) => {
+  if (!gallerySwipeStart || !e.target.closest('[data-gallery-swipe]')) { gallerySwipeStart = null; return; }
+  const dx = e.clientX - gallerySwipeStart.x, dy = e.clientY - gallerySwipeStart.y;
+  gallerySwipeStart = null;
+  if (Math.abs(dx) < 38 || Math.abs(dx) < Math.abs(dy) || S.gallery.length < 2) return;
+  S.galleryIndex = Math.max(0, Math.min(S.gallery.length - 1, S.galleryIndex + (dx < 0 ? 1 : -1)));
+  render(true);
+});
 
 document.addEventListener('pointerdown', (e) => {
   const bar = e.target.closest('.bar.seek');
@@ -1247,7 +1228,6 @@ document.addEventListener('click', (e) => {
   if (!el) {
     // Klik notch kecil: buka panel
     if (!S.expanded && e.target.closest('#island')) {
-      if (S.flash?.kind === 'prayer') { stopPrayerSound(); S.flash = null; return render(); }
       if (S.flash?.kind === 'task') { S.flash = null; S.tab = 'tasks'; }
       S.expanded = true; nusa.focus(); render(true);
     }
@@ -1306,12 +1286,10 @@ document.addEventListener('click', (e) => {
     focus: () => startFocus(), break: () => startBreak(), focusStop: () => { clearTimeout(focusDone); S.focus = null; render(true); },
     focusTask: () => startFocus(25, task()),
     dismiss: () => { S.flash = null; render(); },
-    cityMenu: () => openMenu('city', el), soundMenu: () => openMenu('sound', el),
-    city: () => { S.autoPlace = false; LS.set('city', d.c); S.menu = null; setPlace(Prayer.city(d.c)); },
-    cityAuto: () => { S.autoPlace = true; LS.set('city', 'auto'); S.menu = null; render(true); locateUser(); },
-    sound: () => { S.sound = d.s; LS.set('sound', d.s); S.menu = null; render(true); playPrayerSound(); setTimeout(stopPrayerSound, 4000); },
-    soonToggle: () => { S.soon = !S.soon; LS.set('soon', S.soon); S.menu = null; render(true); },
-    soundStop: () => { stopPrayerSound(); S.menu = null; render(true); },
+    uploadPicture: () => { S.menu = null; uploadGallery(); },
+    galleryPrev: () => { S.galleryIndex = Math.max(0, S.galleryIndex - 1); render(true); },
+    galleryNext: () => { S.galleryIndex = Math.min(S.gallery.length - 1, S.galleryIndex + 1); render(true); },
+    galleryRemove: () => removeGallery(+d.i),
     bibleBookMenu: () => openMenu('bibleBook', el),
     bibleChapterMenu: () => openMenu('bibleChapter', el),
     bibleTranslationMenu: () => openMenu('bibleTranslation', el),
@@ -1352,11 +1330,11 @@ navigator.getBattery?.().then((b) => {
 });
 applyTheme();
 loadShelf();
+loadGallery();
 loadCalendar();
 setInterval(loadCalendar, 5 * 60000);
 
 setInterval(live, 1000);
-setInterval(checkPrayer, 15000);
 setTimeout(() => { checkTasks(); setInterval(checkTasks, 10000); }, 3000);
 setInterval(loadWeather, 15 * 60000);
 loadWeather();
