@@ -1,6 +1,7 @@
 // node test/run.js — cek jadwal sholat, pembaca tugas & lirik
 require('../app/lib/prayer.js');
 require('../app/lib/tasks.js');
+const Bible = require('../app/lib/bible.js');
 const { Prayer, TaskParser } = globalThis;
 let fail = 0;
 const ok = (name, cond, extra = '') => { console.log(cond ? 'ok  ' : 'FAIL', name, extra); if (!cond) fail++; };
@@ -34,6 +35,7 @@ ok('lokasi otomatis = kota bawaan', Prayer.times(auto, day).every((t, i) => +t.d
 ok('label zona WIB/WITA/WIT', ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'].map(Prayer.zoneLabel).join() === 'WIB,WITA,WIT');
 ok('label zona luar negeri', Prayer.zoneLabel('Asia/Singapore') === 'GMT+8');
 ok('zona ngaco → aman', Prayer.place({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZone' }).tz === 'Asia/Jakarta');
+ok('Bible: gabung teks ayat dan pertahankan line break', Bible.text(['Pada mulanya ', { text: 'Allah' }, { lineBreak: true }, 'menciptakan langit']) === 'Pada mulanya Allah\nmenciptakan langit');
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
 const now = new Date(2026, 10, 8, 17, 30);
