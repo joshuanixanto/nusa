@@ -1121,8 +1121,25 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ---------- usap dua jari di notch: kiri = lagu berikutnya, kanan = sebelumnya ---------- */
 
+const galleryWheel = { total: 0, fired: false, idle: null };
 const swipe = { total: 0, fired: false, idle: null };
 document.addEventListener('wheel', (e) => {
+  // Trackpad horizontal scroll saat Gallery aktif: satu geseran = satu foto.
+  const galleryFrame = e.target.closest('[data-gallery-swipe]');
+  if (galleryFrame && S.expanded && S.tab === 'home' && S.galleryOpen && S.gallery.length > 1) {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    clearTimeout(galleryWheel.idle);
+    galleryWheel.idle = setTimeout(() => { galleryWheel.total = 0; galleryWheel.fired = false; }, 220);
+    if (galleryWheel.fired) return;
+    galleryWheel.total += e.deltaX;
+    if (Math.abs(galleryWheel.total) < 35) return;
+    galleryWheel.fired = true;
+    S.galleryIndex = Math.max(0, Math.min(S.gallery.length - 1, S.galleryIndex + (galleryWheel.total > 0 ? 1 : -1)));
+    render(true);
+    return;
+  }
+
   if (S.expanded || !S.media?.title || !e.target.closest('#island')) return;
   clearTimeout(swipe.idle);
   swipe.idle = setTimeout(() => { swipe.total = 0; swipe.fired = false; }, 220); // jeda = usapan selesai
@@ -1135,7 +1152,7 @@ document.addEventListener('wheel', (e) => {
   const island = $('#island');
   island.style.translate = `calc(-50% + ${next ? -7 : 7}px) 0`;
   setTimeout(() => { island.style.translate = ''; }, 140);
-}, { passive: true });
+}, { passive: false });
 
 /* ---------- klik kanan notch: Open at login / Quit ---------- */
 
