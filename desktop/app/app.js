@@ -1287,7 +1287,7 @@ document.addEventListener('click', (e) => {
     focus: () => startFocus(), break: () => startBreak(), focusStop: () => { clearTimeout(focusDone); S.focus = null; render(true); },
     focusTask: () => startFocus(25, task()),
     dismiss: () => { S.flash = null; render(); },
-    uploadPicture: () => { S.menu = null; uploadGallery(); },
+    uploadPicture: () => { S.menu = null; render(true); uploadGallery(); },
     galleryPrev: () => { S.galleryIndex = Math.max(0, S.galleryIndex - 1); render(true); },
     galleryNext: () => { S.galleryIndex = Math.min(S.gallery.length - 1, S.galleryIndex + 1); render(true); },
     galleryRemove: () => removeGallery(+d.i),
