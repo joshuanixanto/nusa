@@ -258,6 +258,10 @@ input, select { font: inherit; color: #fff; }
 .mirror-btn:hover { background: rgba(255,255,255,.16); color: #fff; }
 .mirror-btn:active { transform: scale(.88); }
 .mirror-btn.on { top: 6px; right: 6px; background: rgba(0,0,0,.5); }
+.gallery-toggle { position: absolute; top: 32px; right: 0; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.75); background: rgba(255,255,255,.08); transition: background .15s, transform .2s var(--spring); }
+.gallery-toggle:hover, .gallery-toggle.on { background: rgba(255,255,255,.16); color: #fff; }
+.gallery-toggle:active { transform: scale(.88); }
+.gallery:has(.gallery-frame) { width: 168px; }
 #mirror { width: 168px; height: 118px; border-radius: 18px; object-fit: cover; transform: scaleX(-1); background: #111; }
 
 /* Rak (Tray) */
@@ -322,7 +326,7 @@ input, select { font: inherit; color: #fff; }
 .gallery { width: 168px; display: flex; flex-direction: column; gap: 5px; flex: none; }
 .gallery-head { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .gallery-head small { color: var(--faint); font-size: 9px; font-weight: 500; }
-.gallery-frame { position: relative; width: 168px; height: 88px; overflow: hidden; border-radius: 12px; background: rgba(255,255,255,.045); touch-action: pan-y; user-select: none; }
+.gallery-frame { position: relative; width: 168px; height: 118px; overflow: hidden; border-radius: 12px; background: rgba(255,255,255,.045); touch-action: pan-y; user-select: none; }
 .gallery-photo { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; }
 .gallery-empty { display: grid; place-items: center; width: 100%; height: 100%; padding: 10px 14px; color: var(--faint); font-size: 10px; line-height: 1.45; text-align: center; }
 .gallery-arrow, .gallery-remove { position: absolute; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.52); color: #fff; backdrop-filter: blur(8px); opacity: .8; }
