@@ -1,40 +1,11 @@
-// node test/run.js — cek jadwal sholat, pembaca tugas & lirik
-require('../app/lib/prayer.js');
+// node test/run.js — cek pembaca Bible, tugas & lirik
 require('../app/lib/tasks.js');
 const Bible = require('../app/lib/bible.js');
-const { Prayer, TaskParser } = globalThis;
+const { TaskParser } = globalThis;
 let fail = 0;
 const ok = (name, cond, extra = '') => { console.log(cond ? 'ok  ' : 'FAIL', name, extra); if (!cond) fail++; };
 const hm = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(d);
 
-// Acuan Aladhan metode 20 (Kemenag, tanpa ihtiyat), sama kayak tes versi Mac
-const ref = [['2026-11-08T12:00:00+07:00', ['03:53', '04:03', '05:24', '11:35', '14:55', '17:46', '18:59']],
-  ['2027-01-15T12:00:00+07:00', ['04:13', '04:23', '05:47', '12:01', '15:25', '18:14', '19:29']],
-  ['2027-06-20T12:00:00+07:00', ['04:26', '04:36', '06:00', '11:53', '15:15', '17:46', '19:01']]];
-let worst = 0;
-for (const [d, exp] of ref) {
-  const got = Prayer.times(Prayer.city('Cikarang'), new Date(d), 0).map((t) => hm(t.date));
-  got.forEach((g, i) => { const [a, b] = [g, exp[i]].map((s) => s.split(':').map(Number)); worst = Math.max(worst, Math.abs(a[0] * 60 + a[1] - b[0] * 60 - b[1])); });
-}
-ok('jadwal sholat cocok Kemenag/Aladhan', worst <= 1, `(maks selisih ${worst} menit)`);
-ok('kiblat Jakarta ~295° WNW', Math.round(Prayer.qibla(Prayer.city('Jakarta')).deg) === 295 && Prayer.qibla(Prayer.city('Jakarta')).point === 'WNW');
-const mk = Prayer.times(Prayer.city('Makassar'), new Date('2026-11-08T12:00:00+08:00')).find((t) => t.key === 'maghrib');
-ok('Makassar pakai WITA', new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Makassar', hour: '2-digit', minute: '2-digit' }).format(mk.date) === '17:58');
-
-const maghrib = Prayer.times(Prayer.city('Cikarang'), new Date('2026-11-08T12:00:00+07:00')).find((t) => t.key === 'maghrib').date;
-const a = new Prayer.Alarm(Prayer.city('Cikarang'));
-ok('alarm: 10 menit sebelum', a.check(new Date(+maghrib - 590000))?.type === 'soon');
-ok('alarm: nggak dobel', a.check(new Date(+maghrib - 300000)) === null);
-ok('alarm: masuk waktu', a.check(new Date(+maghrib + 5000))?.type === 'now');
-ok('alarm: Mac/PC bangun telat diem', new Prayer.Alarm(Prayer.city('Cikarang')).check(new Date(+maghrib + 300000)) === null);
-
-// Lokasi otomatis: tempat bebas hasil deteksi harus ngasih jadwal yang sama kayak kota bawaan di titik yang sama
-const auto = Prayer.place({ name: 'Cikarang', lat: -6.2615, lon: 107.1528, tz: 'Asia/Jakarta' });
-const day = new Date('2026-11-08T12:00:00+07:00');
-ok('lokasi otomatis = kota bawaan', Prayer.times(auto, day).every((t, i) => +t.date === +Prayer.times(Prayer.city('Cikarang'), day)[i].date));
-ok('label zona WIB/WITA/WIT', ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'].map(Prayer.zoneLabel).join() === 'WIB,WITA,WIT');
-ok('label zona luar negeri', Prayer.zoneLabel('Asia/Singapore') === 'GMT+8');
-ok('zona ngaco → aman', Prayer.place({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZone' }).tz === 'Asia/Jakarta');
 ok('Bible: gabung teks ayat dan pertahankan line break', Bible.text(['Pada mulanya ', { text: 'Allah' }, { lineBreak: true }, 'menciptakan langit']) === 'Pada mulanya Allah\nmenciptakan langit');
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
