@@ -310,9 +310,9 @@ function homeHTML() {
         <div class="ctl"><button data-act="mprev" title="Previous">${IC.prev}</button><button class="main" data-act="mtoggle" title="Play/Pause">${m.playing ? IC.pause : IC.play}</button><button data-act="mnext" title="Next">${IC.next}</button></div>
         ${m.duration && !m.noTimeline ? `<div class="bar ${seekable(m) ? 'seek' : ''}" data-live="mbar"></div>` : ''}</div></div><div class="homelyr" data-live="homeLyric"></div>`
     : `<div class="note">${IC.music}<span>Nothing playing</span></div>`;
-  return `<div class="col" style="width:250px;justify-content:flex-start">${music}</div><div class="vline"></div>
+  return `<div class="col" style="width:250px;justify-content:center">${music}</div><div class="vline"></div>
     <div class="col" style="flex:1">${calendarHTML()}</div><div class="vline"></div>
-    <div class="col wxcol" style="width:168px;justify-content:flex-start">
+    <div class="col wxcol" style="width:168px;justify-content:center">
       ${S.mirror?.stream ? `<video id="mirror" autoplay muted playsinline></video>` : S.galleryOpen ? galleryHTML() : `<div class="col" data-live="wxCard"></div>`}
       <button class="mirror-btn ${S.mirror?.stream ? 'on' : ''}" data-act="mirror" title="${S.mirror?.stream ? 'Close mirror' : S.mirror?.denied ? 'Camera blocked — allow it in Windows Settings › Privacy › Camera' : 'Mirror (camera)'}">${S.mirror?.stream ? IC.x : S.mirror?.denied ? IC.videoOff : IC.video}</button>
       <button class="gallery-toggle ${S.galleryOpen ? 'on' : ''}" data-act="galleryToggle" title="${S.galleryOpen ? 'Close gallery' : 'Open gallery'}" aria-label="Toggle gallery"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
