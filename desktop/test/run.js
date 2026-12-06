@@ -4,8 +4,6 @@ const Bible = require('../app/lib/bible.js');
 const { TaskParser } = globalThis;
 let fail = 0;
 const ok = (name, cond, extra = '') => { console.log(cond ? 'ok  ' : 'FAIL', name, extra); if (!cond) fail++; };
-const hm = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }).format(d);
-
 ok('Bible: gabung teks ayat dan pertahankan line break', Bible.text(['Pada mulanya ', { text: 'Allah' }, { lineBreak: true }, 'menciptakan langit']) === 'Pada mulanya Allah\nmenciptakan langit');
 
 // Pembaca tugas: "sekarang" = Minggu 8 Nov 2026 17:30 (jam lokal mesin tes)
